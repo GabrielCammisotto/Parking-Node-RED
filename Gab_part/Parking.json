@@ -1,0 +1,265 @@
+[
+    {
+        "id": "9e485606cd1226d0",
+        "type": "tab",
+        "label": "Flux 2",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "c3d49c7eca3b2d7d",
+        "type": "mqtt in",
+        "z": "9e485606cd1226d0",
+        "name": "",
+        "topic": "epsi/b1sn1/g3/parking/N0/P07/occupation",
+        "qos": "1",
+        "datatype": "utf8",
+        "broker": "d7403823cb84a1c0",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 360,
+        "y": 160,
+        "wires": [
+            [
+                "fd79a2cf7c2f1efe"
+            ]
+        ]
+    },
+    {
+        "id": "fd79a2cf7c2f1efe",
+        "type": "function",
+        "z": "9e485606cd1226d0",
+        "name": "Choisir la couleur",
+        "func": "// msg.payload contient l'état de la place : \"1\" = occupée, \"0\" = libre\n// String() garantit qu'on compare du texte, même si Node-RED a converti en nombre\nif (String(msg.payload) === \"1\") {\n    msg.payload = \"rouge\";   // place occupée → LED rouge\n} else {\n    msg.payload = \"verte\";   // place libre → LED verte\n}\nreturn msg;   // on renvoie le message vers le bloc suivant\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 330,
+        "y": 240,
+        "wires": [
+            [
+                "a23a27176d867c62"
+            ]
+        ]
+    },
+    {
+        "id": "a23a27176d867c62",
+        "type": "mqtt out",
+        "z": "9e485606cd1226d0",
+        "name": "",
+        "topic": "epsi/b1sn1/g3/parking/N0/P07/led/cmd",
+        "qos": "1",
+        "retain": "false",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "d7403823cb84a1c0",
+        "x": 630,
+        "y": 240,
+        "wires": []
+    },
+    {
+        "id": "88898fc555a51b02",
+        "type": "mqtt in",
+        "z": "9e485606cd1226d0",
+        "name": "",
+        "topic": "epsi/b1sn1/g3/parking/+/+/occupation",
+        "qos": "1",
+        "datatype": "utf8",
+        "broker": "d7403823cb84a1c0",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 350,
+        "y": 360,
+        "wires": [
+            [
+                "44f69a788d44671a",
+                "7124f6ca7eef2503"
+            ]
+        ]
+    },
+    {
+        "id": "44f69a788d44671a",
+        "type": "function",
+        "z": "9e485606cd1226d0",
+        "name": "Compter les libres",
+        "func": "// 1. On récupère la \"mémoire\" des places (vide au tout premier passage)\nlet places = flow.get(\"places\") || {};\n\n// 2. On note l'état de la place qui vient d'arriver\n//    msg.topic ressemble à \"epsi/b1sn1/g3/parking/N0/P07/occupation\"\nplaces[msg.topic] = String(msg.payload);   // \"1\" = occupée, \"0\" = libre\nflow.set(\"places\", places);                // on sauvegarde la mémoire\n\n// 3. On lit le niveau dans le topic : on le découpe à chaque \"/\"\n//    [\"epsi\",\"b1sn1\",\"g3\",\"parking\",\"N0\",\"P07\",\"occupation\"] → le 5e morceau (position 4) est \"N0\"\nlet niveau = msg.topic.split(\"/\")[4];\n\n// 4. On compte les places libres (état \"0\")\nlet libresNiveau = 0;   // libres dans ce niveau\nlet libresTotal = 0;    // libres dans tout le parking\nfor (let topic in places) {\n    if (places[topic] === \"0\") {\n        libresTotal++;\n        if (topic.split(\"/\")[4] === niveau) {\n            libresNiveau++;\n        }\n    }\n}\n\n// 5. On prépare 2 messages : un pour le niveau, un pour le total\nlet msgNiveau = {\n    topic: \"epsi/b1sn1/g3/parking/\" + niveau + \"/libres\",\n    payload: String(libresNiveau)\n};\nlet msgTotal = {\n    topic: \"epsi/b1sn1/g3/parking/libres_total\",\n    payload: String(libresTotal)\n};\n\n// Les doubles crochets [[ ]] envoient les 2 messages par la même sortie\nreturn [[msgNiveau, msgTotal]];\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 410,
+        "y": 440,
+        "wires": [
+            [
+                "feff8f24c742f923"
+            ]
+        ]
+    },
+    {
+        "id": "feff8f24c742f923",
+        "type": "mqtt out",
+        "z": "9e485606cd1226d0",
+        "name": "",
+        "topic": "",
+        "qos": "1",
+        "retain": "true",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "d7403823cb84a1c0",
+        "x": 590,
+        "y": 440,
+        "wires": []
+    },
+    {
+        "id": "7124f6ca7eef2503",
+        "type": "function",
+        "z": "9e485606cd1226d0",
+        "name": "Led de chaque place",
+        "func": "// On vise la LED de la même place :\n// .../N0/P07/occupation  devient  .../N0/P07/led/cmd\nmsg.topic = msg.topic.replace(\"/occupation\", \"/led/cmd\");\n\nif (String(msg.payload) === \"1\") {\n    msg.payload = \"rouge\";   // occupée\n} else {\n    msg.payload = \"verte\";   // libre\n}\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 700,
+        "y": 360,
+        "wires": [
+            [
+                "8af07b5cef39b511"
+            ]
+        ]
+    },
+    {
+        "id": "8af07b5cef39b511",
+        "type": "mqtt out",
+        "z": "9e485606cd1226d0",
+        "name": "",
+        "topic": "",
+        "qos": "1",
+        "retain": "false",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "d7403823cb84a1c0",
+        "x": 850,
+        "y": 400,
+        "wires": []
+    },
+    {
+        "id": "16adc9d4a7beb9bc",
+        "type": "inject",
+        "z": "9e485606cd1226d0",
+        "name": "",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "2",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 310,
+        "y": 580,
+        "wires": [
+            [
+                "4aae570f80cec52b"
+            ]
+        ]
+    },
+    {
+        "id": "4aae570f80cec52b",
+        "type": "function",
+        "z": "9e485606cd1226d0",
+        "name": "Voiture au hasard",
+        "func": "// Choisit un niveau, une place et un état au hasard\nlet niveau = \"N\" + Math.floor(Math.random() * 2);       // N0 ou N1\nlet place = \"P0\" + (1 + Math.floor(Math.random() * 8)); // P01 à P08\n\nlet etat = \"0\";                    // libre par défaut\nif (Math.random() < 0.5) {\n    etat = \"1\";                    // une chance sur deux : occupée\n}\n\nmsg.topic = \"epsi/b1sn1/g3/parking/\" + niveau + \"/\" + place + \"/occupation\";\nmsg.payload = etat;\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 570,
+        "y": 580,
+        "wires": [
+            [
+                "228728018bfa74e6"
+            ]
+        ]
+    },
+    {
+        "id": "228728018bfa74e6",
+        "type": "mqtt out",
+        "z": "9e485606cd1226d0",
+        "name": "",
+        "topic": "",
+        "qos": "1",
+        "retain": "true",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "d7403823cb84a1c0",
+        "x": 770,
+        "y": 580,
+        "wires": []
+    },
+    {
+        "id": "d7403823cb84a1c0",
+        "type": "mqtt-broker",
+        "name": "",
+        "broker": "localhost",
+        "port": 1883,
+        "clientid": "",
+        "autoConnect": true,
+        "usetls": false,
+        "protocolVersion": 4,
+        "keepalive": 60,
+        "cleansession": true,
+        "autoUnsubscribe": true,
+        "birthTopic": "",
+        "birthQos": "0",
+        "birthRetain": "false",
+        "birthPayload": "",
+        "birthMsg": {},
+        "closeTopic": "",
+        "closeQos": "0",
+        "closeRetain": "false",
+        "closePayload": "",
+        "closeMsg": {},
+        "willTopic": "",
+        "willQos": "0",
+        "willRetain": "false",
+        "willPayload": "",
+        "willMsg": {},
+        "userProps": "",
+        "sessionExpiry": ""
+    }
+]
